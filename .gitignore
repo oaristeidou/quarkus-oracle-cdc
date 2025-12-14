@@ -1,0 +1,45 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE / Editors
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Maven / Java / Quarkus
+**/target/
+.quarkus/
+**/surefire-reports/
+**/failsafe-reports/
+.mvn/wrapper/.cache/
+dependency-reduced-pom.xml
+
+# Logs
+*.log
+logs/
+
+# Environment files
+.env
+.env.*
+
+# Node / Angular
+**/node_modules/
+**/dist/
+.angular/
+.npm/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Lockfiles (avoid stale pins across environments)
+package-lock.json
+**/package-lock.json
+
+# Docker / Compose overrides
+docker-compose.override.yml

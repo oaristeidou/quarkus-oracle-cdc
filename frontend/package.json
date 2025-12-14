@@ -1,0 +1,38 @@
+{
+  "name": "cdc-test-frontend",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "node": ">=18.19 <23",
+    "npm": ">=9 <12"
+  },
+  "packageManager": "npm@10",
+  "scripts": {
+    "start": "node --no-deprecation ./node_modules/@angular/cli/bin/ng serve --host 0.0.0.0 --port 4200 --proxy-config proxy.conf.json",
+    "start:docker": "node --no-deprecation ./node_modules/@angular/cli/bin/ng serve --host 0.0.0.0 --port 4200 --proxy-config proxy.docker.json",
+    "build": "node --no-deprecation ./node_modules/@angular/cli/bin/ng build"
+  },
+  "dependencies": {
+    "@angular/animations": "19.2.5",
+    "@angular/common": "19.2.5",
+    "@angular/compiler": "19.2.5",
+    "@angular/core": "19.2.5",
+    "@angular/forms": "19.2.5",
+    "@angular/platform-browser": "19.2.5",
+    "@angular/platform-browser-dynamic": "19.2.5",
+    "rxjs": "7.8.1",
+    "tslib": "2.6.2",
+    "zone.js": "^0.15.0"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "19.2.19",
+    "@angular/cli": "19.2.5",
+    "@angular/compiler-cli": "19.2.5",
+    "typescript": "~5.6.0"
+  },
+  "overrides": {
+    "@angular-devkit/build-angular": "19.2.19",
+    "@angular-devkit/architect": "0.1902.5",
+    "@angular-devkit/core": "19.2.5"
+  }
+}

@@ -1,0 +1,41 @@
+version: '3.8'
+services:
+  oracle-db-1:
+    build:
+      context: ./db/oracle-mock-1
+      dockerfile: Dockerfile
+    ports:
+      - "1521:1521"
+    environment:
+      - ORACLE_PASSWORD=Oracle123
+      # Enable ARCHIVELOG for Debezium LogMiner
+      - ENABLE_ARCHIVELOG=true
+  oracle-db-2:
+    build:
+      context: ./db/oracle-mock-2
+      dockerfile: Dockerfile
+    ports:
+      - "1522:1521"
+    environment:
+      - ORACLE_PASSWORD=Oracle123
+      # Enable ARCHIVELOG for Debezium LogMiner
+      - ENABLE_ARCHIVELOG=true
+  backend:
+    build:
+      context: ./backend
+      dockerfile: src/main/docker/Dockerfile.jvm
+    environment:
+      - ORACLE_PASSWORD=Oracle123
+    ports:
+      - "8080:8080"
+    depends_on:
+      - oracle-db-1
+      - oracle-db-2
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "4200:4200"
+    depends_on:
+      - backend
