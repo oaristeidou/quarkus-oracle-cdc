@@ -218,22 +218,50 @@ public class DebeziumRunner {
 
     private void handleChange(ChangeEvent<String, String> event) {
         try {
-            if (event.value() == null) return;
-            JsonNode payload = mapper.readTree(event.value());
-            if (payload == null) return;
-            JsonNode after = payload.get("after");
+            if (event.value() == null) return; // tombstone or heartbeat without payload
+            JsonNode root = mapper.readTree(event.value());
+            if (root == null) return;
+
+            // Debezium JSON is typically { "schema": {..}, "payload": { .. } }
+            JsonNode payload = root.get("payload");
+            if (payload == null || payload.isNull()) {
+                log.debug("Debezium event without payload; skipping. value=" + event.value());
+                return;
+            }
+
             JsonNode op = payload.get("op");
+            JsonNode after = payload.get("after");
+
+            // Handle delete
             if (op != null && "d".equals(op.asText())) {
-                // delete
-                if (payload.get("before") != null) {
-                    JsonNode before = payload.get("before");
-                    Integer id = before.get("ID").asInt();
-                    Jdbc.update(db2, "DELETE FROM SYSTEM.CUSTOMERS WHERE ID = ?", id);
+                JsonNode before = payload.get("before");
+                if (before != null && !before.isNull()) {
+                    JsonNode idNode = before.get("ID");
+                    if (idNode != null && idNode.isInt()) {
+                        Integer id = idNode.asInt();
+                        Jdbc.update(db2, "DELETE FROM SYSTEM.CUSTOMERS WHERE ID = ?", id);
+                        log.debug("Deleted row in DB2 for customer id=" + id);
+                    } else if (idNode != null) {
+                        // Some connectors may emit numeric as text
+                        Integer id = Integer.valueOf(idNode.asText());
+                        Jdbc.update(db2, "DELETE FROM SYSTEM.CUSTOMERS WHERE ID = ?", id);
+                        log.debug("Deleted row in DB2 for customer id=" + id);
+                    } else {
+                        log.warn("Delete event missing ID in 'before' payload; skipping. value=" + event.value());
+                    }
                 }
                 return;
             }
-            if (after == null) return;
-            Integer id = after.get("ID").asInt();
+
+            // For create/update/read (snapshot) events, use 'after'
+            if (after == null || after.isNull()) return;
+
+            JsonNode idNode = after.get("ID");
+            if (idNode == null || idNode.isNull()) {
+                log.warn("Change event missing ID in 'after' payload; skipping. value=" + event.value());
+                return;
+            }
+            Integer id = idNode.isInt() ? idNode.asInt() : Integer.valueOf(idNode.asText());
             String name = after.hasNonNull("NAME") ? after.get("NAME").asText() : null;
             String email = after.hasNonNull("EMAIL") ? after.get("EMAIL").asText() : null;
 
