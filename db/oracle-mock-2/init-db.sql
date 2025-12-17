@@ -1,5 +1,7 @@
 -- Initialize mock Oracle DB #2 with five comparable tables and seed data
--- This DB contains intentional differences vs DB #1 to exercise the diff tool.
+-- IMPORTANT: This script is intended to run as the SYSTEM database user.
+-- All objects are explicitly qualified with SYSTEM.* and the session schema
+-- is set to SYSTEM to avoid any ambiguity when executed by the image entrypoint.
 
 -- Ensure we operate under SYSTEM schema (script is executed by the base image in the PDB context)
 BEGIN

@@ -1,7 +1,3 @@
--- Initialize mock Oracle DB #1 with five comparable tables and seed data
--- Tables are created in SYSTEM schema so that application (connecting as SYSTEM)
--- can query them without schema qualification.
-
 -- Ensure we operate under SYSTEM schema (script is executed by the base image in the PDB context)
 BEGIN
   EXECUTE IMMEDIATE 'ALTER SESSION SET CURRENT_SCHEMA = SYSTEM';

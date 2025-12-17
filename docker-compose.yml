@@ -1,29 +1,38 @@
-version: '3.8'
 services:
   oracle-db-1:
     build:
       context: ./db/oracle-mock-1
       dockerfile: Dockerfile
+    container_name: oracle-db-1
     ports:
       - "1521:1521"
     environment:
       - ORACLE_PASSWORD=Oracle123
       # Enable ARCHIVELOG for Debezium LogMiner
       - ENABLE_ARCHIVELOG=true
+    volumes:
+      # Persist database files so the PDB survives container restarts.
+      # Use `docker compose down -v` to force re-initialization and rerun init-db.sql
+      - oracle-db-1-data:/opt/oracle/oradata
   oracle-db-2:
     build:
       context: ./db/oracle-mock-2
       dockerfile: Dockerfile
+    container_name: oracle-db-2
     ports:
       - "1522:1521"
     environment:
       - ORACLE_PASSWORD=Oracle123
       # Enable ARCHIVELOG for Debezium LogMiner
       - ENABLE_ARCHIVELOG=true
+    volumes:
+      # Persist database files; remove with `docker compose down -v` to rerun init.
+      - oracle-db-2-data:/opt/oracle/oradata
   backend:
     build:
       context: ./backend
       dockerfile: src/main/docker/Dockerfile.jvm
+    container_name: backend
     environment:
       - ORACLE_PASSWORD=Oracle123
     ports:
@@ -35,7 +44,11 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    container_name: frontend
     ports:
       - "4200:4200"
     depends_on:
       - backend
+volumes:
+  oracle-db-1-data:
+  oracle-db-2-data:

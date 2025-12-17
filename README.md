@@ -10,14 +10,53 @@ Contents
 - frontend: Angular app to create and list customers
 - docker-compose.yml: Spins up both Oracle DBs, backend, and frontend
 
-Database initialization scripts (fix for ORA-00942)
+Database initialization scripts (fix for ORA-00942 and ORA-12514)
 - If you see ORA-00942: table or view does not exist when calling the API (e.g., GET /api/customers/db1), it means the schema seed scripts did not run.
 - The Oracle images used in this project execute any scripts located in /container-entrypoint-initdb.d only on first database initialization.
-- We copy db/oracle-mock-1/init-db.sql and db/oracle-mock-2/init-db.sql into that directory in each DB image. If you previously built/ran the containers before this change, the existing database volume will not be reinitialized automatically.
+- We now use wrapper scripts that run the seed SQL inside the PDB using a local SYSDBA connection that does not depend on the listener being ready. The scripts detect the PDB name dynamically (preferring XEPDB1, then FREEPDB1 — used by newer images — and finally the first non-seed PDB) and switch to it, opening it if needed, before executing the SQL. This runs on first initialization and on every container start. This guarantees the objects are created in the PDB where the application connects and avoids listener timing errors like ORA-12514 during startup.
+- In addition, for maximum compatibility when clients accidentally connect to CDB$ROOT (e.g., via a service that resolves to the root container), the initialization wrapper now also applies the same seed SQL in CDB$ROOT under SYSTEM. This makes `SELECT * FROM CUSTOMERS` work whether you connect to the PDB or CDB$ROOT. The SQL is idempotent and safe to run on each start.
+- If you previously built/ran the containers before this change, the existing database volume will not be reinitialized automatically.
+- Additionally, to ensure the schema exists even if first-time initialization was skipped or volumes persisted, the wrapper scripts also run on every container start via /opt/oracle/scripts/startup. The SQL scripts are idempotent (they drop tables if they already exist), so repeated execution is safe.
 - To ensure the init scripts run, recreate the containers and remove their volumes so the databases are freshly initialized:
   docker compose down -v
   docker compose up --build
 - After the first initialization completes, the tables SYSTEM.CUSTOMERS (and others) will exist in both DBs, and the backend endpoints /api/customers/db1 and /api/customers/db2 will work.
+
+Troubleshooting: init-db.sql did not run
+- Most often this happens because the database already existed and Oracle XE skips /container-entrypoint-initdb.d on subsequent starts.
+- If you are running the DBs with docker compose, make sure to remove volumes: docker compose down -v, then docker compose up --build.
+- If you are running the DBs with the helper scripts in db/oracle-mock-1 or db/oracle-mock-2, use the updated runDocker.sh which now:
+  - Removes any existing container and its anonymous volumes (-v) to force a fresh initialization.
+  - Sets ORACLE_PASSWORD and ENABLE_ARCHIVELOG env vars.
+  - Maps non-conflicting ports (db1 uses 1521, db2 uses 1522).
+ - You can verify the init scripts were picked up by checking the container logs. Look for lines similar to:
+  docker logs <container-name> 2>&1 | grep -i "/container-entrypoint-initdb.d"
+  # expected: "Executing user defined scripts in /container-entrypoint-initdb.d"
+ - Since scripts are also executed on every start via /opt/oracle/scripts/startup, you should see corresponding entries for that path too on restarts.
+ - If you see ORA-12514 (listener does not know of service requested) early in the logs, that was caused by timing before. The init wrappers now avoid the listener entirely and retry locally via SYSDBA until XEPDB1 is ready.
+   - Note: We no longer set TWO_TASK globally in the image because it can force early listener-based connects and trigger ORA-12514 during startup. TWO_TASK is only configured for interactive shells (see below).
+
+Permissions note (chmod inside container):
+- If you `exec` into the Oracle container and try to `chmod +x /container-entrypoint-initdb.d/01-init-db.sh`, you may see "Operation not permitted". This is expected due to how the base image and filesystem permissions are set.
+- You do NOT need to chmod these files manually. The project Dockerfiles set the correct executable permissions at build time as root for both paths:
+  - /container-entrypoint-initdb.d/01-init-db.sh (first-time init)
+  - /opt/oracle/scripts/startup/01-init-db.sh (every start)
+- If you suspect a permission issue, rebuild the images and recreate containers:
+  docker compose down -v && docker compose up --build
+
+Important: connect to the PDB when verifying
+- Oracle XE runs user schemas inside the PDB XEPDB1. If you run plain `sqlplus` without a connect string, you may end up in CDB$ROOT, where the demo tables do not exist, resulting in ORA-00942.
+- From your host:
+  - sqlplus system/$ORACLE_PASSWORD@localhost/XEPDB1   # for older XE images
+  - sqlplus system/$ORACLE_PASSWORD@localhost/FREEPDB1 # for newer images showing FREEPDB1 in logs
+  - Example: SELECT COUNT(*) FROM SYSTEM.CUSTOMERS;
+- From inside the container:
+  - For interactive shells, we ensure TWO_TASK=XEPDB1 is applied automatically. The image now includes /etc/profile.d/two-task.sh and a ~/.bashrc that sources /etc/profile.d for the oracle user, so a simple `sqlplus system/$ORACLE_PASSWORD` will connect to XEPDB1 by default.
+  - Example: SELECT COUNT(*) FROM SYSTEM.CUSTOMERS;  -- or simply: SELECT * FROM CUSTOMERS;
+  - If for any reason your shell does not pick that up, use the explicit connect string (XEPDB1 or FREEPDB1 as seen in logs):
+    - sqlplus system/$ORACLE_PASSWORD@XEPDB1
+    - sqlplus system/$ORACLE_PASSWORD@FREEPDB1
+If you connect as SYSDBA in CDB$ROOT, you can switch context with: ALTER SESSION SET CONTAINER = XEPDB1; Note: The demo schema is now also present in CDB$ROOT to make SELECTs work even if you accidentally connect there.
 
 Prerequisites
 - Docker and Docker Compose
